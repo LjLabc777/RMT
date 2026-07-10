@@ -1,6 +1,14 @@
 # RMT 前后端分离系统部署与真实数据接入指南
 
-本文按 0 基础视角说明：这个项目现在怎么运行、怎样部署到真实服务器、mock 数据在哪里、后续怎样替换成真实 ROS2/算法/设备数据。
+本文按 0 基础视角说明：这个项目现在怎么运行、怎样部署到真实服务器本机、mock 数据在哪里、后续怎样替换成真实 ROS2/算法/设备数据。
+
+本文的部署目标是：
+
+```text
+服务器可以访问外网，用于 git clone、git pull、npm install
+Web 系统只在服务器本机运行和查看
+其他电脑不能通过服务器 IP 访问这个网站
+```
 
 ## 1. 先理解当前项目
 
@@ -27,13 +35,15 @@ ROS Bridge 服务:    ws://127.0.0.1:5180/ros-bridge
 生产访问链路建议变成：
 
 ```text
-用户浏览器访问 http://你的域名或服务器IP
-  -> Nginx 监听 80/443
+服务器本机浏览器访问 http://127.0.0.1
+  -> Nginx 只监听 127.0.0.1:80
   -> 转发到 127.0.0.1:5177
   -> backend/server.js 提供页面、/api、/ws/topics
   -> backend/server.js 连接 127.0.0.1:5180/ros-bridge
   -> ros-bridge/server.js 当前读取 mock 数据，后续替换真实 source
 ```
+
+这里的“服务器能访问外网”和“别人不能访问你的 Web 系统”不冲突。服务器可以出网拉代码和安装依赖，但 Nginx、后端、ROS Bridge 都只绑定本机地址 `127.0.0.1`，外部机器无法连接。
 
 ## 2. 服务器准备
 
@@ -65,17 +75,17 @@ npm -v
 
 ## 3. 上传代码到服务器
 
-推荐把项目放在一个固定目录，例如：
+服务器能访问外网时，推荐直接从你的 GitHub/GitLab/Gitee 仓库拉取代码。把项目放在一个固定目录，例如：
 
 ```bash
 cd /home/server
-git clone <你的仓库地址> RMT
+git clone <你的远程仓库地址> RMT
 cd /home/server/RMT
 ```
 
-如果还没有 Git 仓库，也可以用 `scp` 或压缩包上传，但后续更新会麻烦一些。
+如果还没有远程仓库，也可以用 `scp` 或压缩包上传，但后续更新会麻烦一些。
 
-如果你的服务器不接入公网，只在本地局域网或服务器本机运行，也完全可以用 Git 部署，不需要 GitHub/GitLab。关键是让服务器能访问一个 Git remote。
+如果不想把代码放到公网 Git 平台，也可以用本地服务器 bare 仓库。关键是让部署目录能访问一个 Git remote。
 
 推荐做法是在本地服务器上建一个 bare 仓库，部署目录从这个 bare 仓库拉取：
 
@@ -224,7 +234,7 @@ journalctl -u rmt-ros-bridge -f
 journalctl -u rmt-api -f
 ```
 
-## 6. 配置 Nginx 让外部浏览器访问
+## 6. 配置 Nginx 只允许服务器本机浏览器访问
 
 仓库里提供了模板：
 
@@ -244,22 +254,24 @@ sudo cp /home/server/RMT/deploy/nginx-rmt.conf /etc/nginx/sites-available/rmt.co
 sudo nano /etc/nginx/sites-available/rmt.conf
 ```
 
-把这一行：
+模板里最关键的是这一行：
 
 ```nginx
-server_name _;
+listen 127.0.0.1:80;
 ```
 
-改成你的域名或服务器 IP。例如：
+它表示 Nginx 只监听服务器本机地址。其他电脑即使知道服务器 IP，也不能访问这个网站。
+
+同时保留：
 
 ```nginx
-server_name 192.168.1.50;
+server_name localhost 127.0.0.1;
 ```
 
-或者：
+启用站点前，如果系统已有默认站点，先停用它，避免默认站点占用 80 端口：
 
-```nginx
-server_name rmt.example.com;
+```bash
+sudo rm -f /etc/nginx/sites-enabled/default
 ```
 
 启用站点：
@@ -270,30 +282,75 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-浏览器打开：
+在服务器本机浏览器打开：
 
 ```text
-http://服务器IP
+http://127.0.0.1
 ```
 
-如果你配置了域名：
+也可以在服务器本机命令行测试：
+
+```bash
+curl http://127.0.0.1
+```
+
+不要用下面这些地址访问：
 
 ```text
+http://服务器公网IP
+http://服务器内网IP
 http://你的域名
 ```
 
+因为本部署方案的目标就是不让其他机器访问网站。
+
 ## 7. 防火墙和端口
 
-对外只建议开放 Nginx 的 80/443 端口。
+这种“服务器本机查看”的部署，不需要开放 Web 端口。
+
+保留 SSH 端口用于登录服务器：
 
 ```bash
 sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx Full'
-sudo ufw enable
-sudo ufw status
 ```
 
-不要直接把 `5177` 和 `5180` 暴露到公网。它们只监听 `127.0.0.1`，只允许服务器本机访问，这样更安全。
+不要执行这些开放 Web 访问的命令：
+
+```bash
+sudo ufw allow 'Nginx Full'
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+```
+
+如果已经开放过，可以删除规则。先查看编号：
+
+```bash
+sudo ufw status numbered
+```
+
+然后按编号删除对应的 80/443/Nginx 规则：
+
+```bash
+sudo ufw delete 编号
+```
+
+最终安全目标是：
+
+```text
+22/SSH: 按你的服务器管理需要开放
+80/HTTP: 不对外开放，Nginx 只监听 127.0.0.1
+443/HTTPS: 不对外开放
+5177/Web Backend: 只监听 127.0.0.1
+5180/ROS Bridge: 只监听 127.0.0.1
+```
+
+可以用下面命令确认监听地址：
+
+```bash
+ss -lntp | grep -E ':80|:5177|:5180'
+```
+
+期望看到的是 `127.0.0.1:80`、`127.0.0.1:5177`、`127.0.0.1:5180`，而不是 `0.0.0.0:80`。
 
 ## 8. 这个项目的 mock 数据在哪里
 
@@ -480,11 +537,11 @@ backend/services/workflowService.js
 2. 密码要哈希存储，例如 bcrypt
 3. token 要有过期时间，例如 JWT 或服务端 session
 4. 控制接口要校验 token
-5. Nginx 建议开启 HTTPS
-6. 机械臂控制接口只允许内网访问或 VPN 访问
+5. Nginx 只监听 `127.0.0.1:80`
+6. 机械臂控制接口只允许服务器本机访问，不对局域网或公网开放
 ```
 
-如果只是实验室局域网演示，最低限度也要在 Nginx 加 Basic Auth 或只允许固定 IP 段访问。
+如果以后改成局域网演示，再单独调整 Nginx、防火墙和登录鉴权。
 
 ## 12. 每次更新代码后的发布流程
 
@@ -528,7 +585,7 @@ curl http://127.0.0.1:5180/health
 3. Nginx 没配置 WebSocket Upgrade
 ```
 
-### 浏览器访问不到页面
+### 服务器本机浏览器访问不到页面
 
 检查：
 
@@ -543,10 +600,13 @@ curl http://127.0.0.1:5177
 
 ```text
 1. Nginx 没 reload
-2. 防火墙没开放 80/443
-3. server_name 不匹配
-4. rmt-api 没启动
+2. rmt-api 没启动
+3. Nginx 默认站点仍占用 80 端口
 ```
+
+### 其他电脑访问不到网站
+
+这是预期行为。本部署方案中 Nginx 只监听 `127.0.0.1:80`，只有服务器本机浏览器可以打开系统。
 
 ### 页面还是 mock 数据
 
