@@ -1,0 +1,20 @@
+[Unit]
+Description=RMT Independent ROS Bridge
+After=network.target
+
+[Service]
+Type=simple
+User=server
+WorkingDirectory=/home/server/RMT
+Environment=NODE_ENV=production
+Environment=ROS_BRIDGE_HOST=127.0.0.1
+Environment=ROS_BRIDGE_PORT=5180
+Environment=ROS_BRIDGE_PATH=/ros-bridge
+Environment=ROS_BRIDGE_MODE=mock
+ExecStart=/usr/bin/node backend/ros-bridge/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+

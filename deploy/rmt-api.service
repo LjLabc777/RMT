@@ -1,0 +1,20 @@
+[Unit]
+Description=RMT Web API and Frontend Server
+After=network.target rmt-ros-bridge.service
+Wants=rmt-ros-bridge.service
+
+[Service]
+Type=simple
+User=server
+WorkingDirectory=/home/server/RMT
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=5177
+Environment=ROS_BRIDGE_URL=ws://127.0.0.1:5180/ros-bridge
+ExecStart=/usr/bin/node backend/server.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+

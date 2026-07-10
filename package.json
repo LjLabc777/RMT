@@ -1,0 +1,22 @@
+{
+  "name": "robotic-manipulation-terminal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "dev": "node scripts/dev.js",
+    "dev:ros-bridge": "node backend/ros-bridge/server.js",
+    "dev:backend": "node backend/server.js",
+    "dev:frontend": "vite --config frontend/vite.config.mjs",
+    "build": "vite build --config frontend/vite.config.mjs",
+    "preview": "node scripts/preview.js"
+  },
+  "dependencies": {
+    "@vitejs/plugin-vue": "^5.2.4",
+    "echarts": "^5.6.0",
+    "express": "^5.2.1",
+    "vite": "^5.4.19",
+    "vue": "^3.5.17",
+    "ws": "^8.21.0"
+  }
+}

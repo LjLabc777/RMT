@@ -1,0 +1,9 @@
+node_modules
+frontend/dist
+dist
+.git
+.agents
+.codex
+*.log
+*.tmp
+snapshots
