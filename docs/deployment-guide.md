@@ -75,6 +75,64 @@ cd /home/server/RMT
 
 如果还没有 Git 仓库，也可以用 `scp` 或压缩包上传，但后续更新会麻烦一些。
 
+如果你的服务器不接入公网，只在本地局域网或服务器本机运行，也完全可以用 Git 部署，不需要 GitHub/GitLab。关键是让服务器能访问一个 Git remote。
+
+推荐做法是在本地服务器上建一个 bare 仓库，部署目录从这个 bare 仓库拉取：
+
+```text
+开发机或当前工作目录
+  -> git push 到本地服务器 bare 仓库
+  -> 服务器部署目录 git pull
+```
+
+在服务器上创建 bare 仓库：
+
+```bash
+sudo mkdir -p /srv/git
+sudo chown -R $USER:$USER /srv/git
+cd /srv/git
+git init --bare rmt.git
+```
+
+在开发机或当前项目目录添加这个本地服务器 remote：
+
+```bash
+git remote add local-server 用户名@服务器IP:/srv/git/rmt.git
+git push -u local-server main
+```
+
+然后在服务器上创建真正运行的部署目录：
+
+```bash
+cd /home/server
+git clone /srv/git/rmt.git RMT
+cd /home/server/RMT
+```
+
+以后开发机更新代码后：
+
+```bash
+git add .
+git commit -m "说明本次修改"
+git push local-server main
+```
+
+服务器部署目录更新：
+
+```bash
+cd /home/server/RMT
+git pull
+```
+
+如果你的开发目录和服务器就是同一台机器，也可以直接本机克隆：
+
+```bash
+cd /home/server
+git clone /home/lijialin/RMT RMT
+```
+
+但更推荐 bare 仓库方式，因为部署目录和开发目录互不干扰。
+
 安装依赖：
 
 ```bash
@@ -514,4 +572,3 @@ journalctl -u rmt-api -f
 ```
 
 如果 ROS Bridge 没连上，`/api/overview` 可能返回空数据。
-
